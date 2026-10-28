@@ -1,0 +1,10 @@
+﻿dataset_name: openai/gsm8k
+dataset_config: main
+seed: 42
+
+splits:
+  train_sft_pool_size: 2000
+  validation_eval_size: 200
+  test_eval_size: 200
+
+output_dir: data/raw

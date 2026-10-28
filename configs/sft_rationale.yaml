@@ -1,0 +1,28 @@
+input:
+  train_path: data/raw/train_sft_pool.jsonl
+  validation_path: data/raw/validation_eval.jsonl
+
+output:
+  train_path: data/processed/rationale_sft_train.jsonl
+  validation_path: data/processed/rationale_sft_validation.jsonl
+  report_path: reports/rationale_sft_dataset_report.json
+
+dataset:
+  format: chat_jsonl
+  supervision_type: rationale
+  max_train_examples: 2000
+  max_validation_examples: 200
+
+prompt:
+  system_message: |
+    You are a careful math solver.
+    Solve the problem step by step and provide the final numeric answer.
+
+    Your response must follow this exact format:
+
+    <reasoning>
+    Write the actual computation steps here.
+    </reasoning>
+    <answer>
+    final numeric answer only
+    </answer>

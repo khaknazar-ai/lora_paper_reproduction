@@ -1,0 +1,9 @@
+# Install a CUDA-enabled PyTorch build separately using the official selector.
+# The original local Torch 2.5.1+cu121 wheel is not included.
+accelerate==1.13.0
+bitsandbytes==0.49.2
+datasets==4.8.5
+peft==0.19.1
+PyYAML==6.0.3
+tqdm==4.67.3
+transformers==5.8.0
