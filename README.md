@@ -1,27 +1,57 @@
-# QLoRA reasoning distillation reproduction
+# Rationales vs. answers only: a small QLoRA fine-tuning study
 
-Code for preparing GSM8K supervised fine-tuning data and training a small causal language model with QLoRA using answer-only or rationale supervision.
+Does it help a small language model to learn from worked solutions instead of final answers? This project trains two QLoRA adapters for Qwen2.5-1.5B-Instruct on GSM8K maths problems with the same data size and training budget, and compares them with the untuned model.
 
-## Scope and limits
+## Results
 
-This export contains data-preparation and training code. It omits tests, evaluation and benchmark code, experiment reports, prediction files, datasets, model weights, and adapters. It therefore makes no performance claim and is not a complete evaluation release. No dataset or model weights are bundled; the scripts fetch the dataset and base model named in the configs when run. Check their terms before use.
+200 problems per row. "Strict" requires the correct answer in the required format. "Lenient" ignores the format.
 
-The checked-in configs use Qwen2.5-1.5B-Instruct, 4-bit NF4, and LoRA rank 8. Actual hardware needs depend on the model, sequence length, and installed CUDA/PyTorch/bitsandbytes combination. A 6 GB GPU was used in the original local setup, but this export has not been tested on a clean machine.
+| Split | Model | Strict | Lenient | Valid format |
+|---|---|---:|---:|---:|
+| Validation | Untuned base model | 4.0% | **69.0%** | 26.5% |
+| Validation | Adapter trained on answers only | 10.5% | 10.5% | 100% |
+| Validation | Adapter trained on worked solutions | **55.0%** | 55.0% | 100% |
+| Test (run once) | Adapter trained on worked solutions | 40.5% | 40.5% | 99.5% |
 
-## Setup and run
+**What this shows**
 
-The launch scripts use Windows PowerShell. Use Python 3.11 and a CUDA-enabled PyTorch build compatible with your machine. The source lock referenced a local Torch 2.5.1+cu121 wheel; that wheel and its machine-specific path are not included. Install PyTorch using the [official selector](https://pytorch.org/get-started/locally/), then install the remaining pinned dependencies:
+- With the same budget, training on worked solutions beats training on answers only.
+- The gain over the base model comes from the answer format. When format is ignored, the base model is more accurate than either adapter.
+
+## Why did the base model miss the format?
+
+A follow-up ran the base model again in Ollama with two settings changed. "Correct" ignores the format and counts correct answers that the scorer misread.
+
+| Base model | Repetition penalty | Valid format (val / test) | Correct (val / test) |
+|---|---|---:|---:|
+| 4-bit (Q4_0) | 1.1 (model default) | 9.5% / 7.0% | 66.5% / 56.5% |
+| 4-bit (Q4_0) | none | 93.5% / 94.5% | 48.0% / 45.0% |
+| fp16 | 1.1 (model default) | 95.5% / 93.0% | 59.0% / 49.0% |
+| fp16 | none | 99.5% / 99.5% | 59.0% / 50.0% |
+
+The format broke down only when 4-bit compression and the default repetition penalty were combined. Without the penalty, the 4-bit base model follows the format, and its accuracy is not significantly different from the adapter's.
+
+**Limits:** one small model, one dataset, one training seed, 200 problems per split. The follow-up used a different 4-bit format (Q4_0) from the original runs (NF4), and the adapter was not run without the penalty.
+
+## Setup
+
+| | |
+|---|---|
+| Base model | Qwen2.5-1.5B-Instruct, 4-bit NF4 |
+| Adapter | LoRA, rank 8, alpha 16, 9.2M trainable parameters (about 0.6%) |
+| Training | 2,000 examples, 250 steps, gradient accumulation 8 |
+| Hardware | One 6 GB GPU, peak 3.2 GB for the worked-solution run |
+
+## Run it
+
+Windows PowerShell, Python 3.11, and a CUDA build of [PyTorch](https://pytorch.org/get-started/locally/):
 
 ```powershell
 py -3.11 -m venv .venv-p2-qlora
 .\.venv-p2-qlora\Scripts\Activate.ps1
 python -m pip install -r requirements.txt
 Copy-Item scripts/env.example.ps1 scripts/env.ps1
-```
 
-Edit `scripts/env.ps1` if you want a different Hugging Face cache location. Then run:
-
-```powershell
 .\scripts\run_build_gsm8k_splits.ps1
 .\scripts\run_build_answer_only_sft.ps1
 .\scripts\run_build_rationale_sft.ps1
@@ -29,12 +59,16 @@ Edit `scripts/env.ps1` if you want a different Hugging Face cache location. Then
 .\scripts\run_train_rationale_qlora_controlled.ps1
 ```
 
-Dataset and training settings are in `configs/`. The scripts write generated data, adapters, logs, and reports locally at the paths configured there. Those artifacts are excluded from this export. No evaluation entrypoint or result table is included. Data, adapters, logs, and training reports are written to the configured local paths; this export produces no benchmark result.
+Settings are in `configs/`. The scripts download the dataset and the base model; check their terms first.
 
-## Third-party projects
+## What is in this repository
 
-Runtime dependencies are listed in `requirements.txt`. The code uses [PyTorch](https://pytorch.org/), [Transformers](https://github.com/huggingface/transformers), [PEFT](https://github.com/huggingface/peft), [bitsandbytes](https://github.com/bitsandbytes-foundation/bitsandbytes), [Datasets](https://github.com/huggingface/datasets), [Accelerate](https://github.com/huggingface/accelerate), [PyYAML](https://github.com/yaml/pyyaml), and [tqdm](https://github.com/tqdm/tqdm). The dataset source is the [GSM8K dataset card](https://huggingface.co/datasets/openai/gsm8k).
+- `src/data`: dataset splits and training examples
+- `src/training`: QLoRA training
+- `src/evaluation/parser.py`: the answer parser used for scoring
 
-## License
+The evaluation script, the predictions and the trained adapters are not included, so the table above cannot be reproduced from this repository alone. This public version has not been tested on a clean machine.
 
-No project license file was present in the source checkout, so this export does not assign one. Confirm the intended code license before making the repository public.
+## Authorship
+
+Developed with AI coding tools.
